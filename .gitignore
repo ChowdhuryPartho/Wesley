@@ -8,3 +8,4 @@ captures/
 .cargo/config.toml
 externalNativeBuild/
 .cxx/
+.cargo/config.toml
