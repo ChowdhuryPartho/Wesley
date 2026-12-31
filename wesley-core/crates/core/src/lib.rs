@@ -45,7 +45,9 @@ impl std::fmt::Display for WesleyError {
 
 impl WesleyError {
     fn state(msg: impl Into<String>) -> WesleyError {
-        WesleyError::InvalidState { message: msg.into() }
+        WesleyError::InvalidState {
+            message: msg.into(),
+        }
     }
 }
 
@@ -138,18 +140,22 @@ impl SessionController {
     /// Pop the next live action for Android to execute (or preview, in
     /// dry-run). None when the queue is empty.
     pub fn next_action(&self) -> Option<QueuedAction> {
-        self.queue.lock().unwrap().next().map(|qa| QueuedAction {
-            id: qa.id,
-            kind: match qa.action {
-                Action::Tap { .. } => ActionKind::Tap,
-                Action::Scroll { .. } => ActionKind::Scroll,
-                Action::Type { .. } => ActionKind::Type,
-                Action::OpenApp { .. } => ActionKind::OpenApp,
-                Action::Wait { .. } => ActionKind::Wait,
-            },
-            payload: qa.action.describe(),
-            dry_run: qa.dry_run,
-        })
+        self.queue
+            .lock()
+            .unwrap()
+            .take_next()
+            .map(|qa| QueuedAction {
+                id: qa.id,
+                kind: match qa.action {
+                    Action::Tap { .. } => ActionKind::Tap,
+                    Action::Scroll { .. } => ActionKind::Scroll,
+                    Action::Type { .. } => ActionKind::Type,
+                    Action::OpenApp { .. } => ActionKind::OpenApp,
+                    Action::Wait { .. } => ActionKind::Wait,
+                },
+                payload: qa.action.describe(),
+                dry_run: qa.dry_run,
+            })
     }
 
     /// Should the current screen be captured and sent anywhere?
@@ -169,7 +175,53 @@ impl SessionController {
     }
 
     pub fn set_local_only(&self, local_only: bool) {
-        let mode = if local_only { PrivacyMode::LocalOnly } else { PrivacyMode::Cloud };
+        let mode = if local_only {
+            PrivacyMode::LocalOnly
+        } else {
+            PrivacyMode::Cloud
+        };
         self.gate.lock().unwrap().set_mode(mode);
+    }
+
+    /// Teach the gate a new protected token (an app id or window-label
+    /// fragment). Additive to the built-in list.
+    pub fn add_protected_token(&self, token: String) {
+        self.gate.lock().unwrap().add_protected_token(&token);
+    }
+
+    /// Hard-block an app for this session. Wins over allow-lists.
+    pub fn add_always_block_app(&self, app: String) {
+        self.gate.lock().unwrap().add_always_block(&app);
+    }
+
+    /// Exempt one app from the default protected-token list. Never
+    /// exempts a password field, an OTP screen or LocalOnly mode.
+    pub fn add_always_allow_app(&self, app: String) {
+        self.gate.lock().unwrap().add_always_allow(&app);
+    }
+
+    /// Scrub free text before it may leave the device: digit runs of
+    /// four or more are masked. Defense in depth behind the gate.
+    pub fn scrub_text(&self, text: String) -> String {
+        wesley_privacy::scrub_text(&text).0
+    }
+
+    /// Coarse class of the screen under the current policy: "Ordinary"
+    /// or "Sensitive".
+    pub fn classify_screen(
+        &self,
+        foreground_app: String,
+        window_label: Option<String>,
+        has_password_field: bool,
+        looks_like_otp: bool,
+    ) -> String {
+        let g = self.gate.lock().unwrap();
+        let class = g.classify(&FrameRequest {
+            foreground_app: &foreground_app,
+            window_label: window_label.as_deref(),
+            has_password_field,
+            looks_like_otp,
+        });
+        format!("{class:?}")
     }
 }

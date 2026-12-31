@@ -1,13 +1,25 @@
 //! Wesley privacy gate.
 //!
 //! The single choke point every captured screen frame and accessibility
-//! tree passes through before anything may leave the device. Blocking is
+//! tree passes through before anything may be used at all. Blocking is
 //! decided here, at the source, never at the display layer.
+//!
+//! Layered rules, in the order they are applied by [`PrivacyGate::decide`]:
+//!
+//! 1. Hard signals: a password field or an OTP-looking screen blocks
+//!    unconditionally. No allow-list can override these.
+//! 2. Always-block apps: a user-or-policy list that wins over the
+//!    default token list and over allow-lists.
+//! 3. Default protected tokens (banking, MFS, authenticators).
+//! 4. Always-allow apps: an explicit per-app exemption from the token
+//!    lists. They exempt only the token lists, never the hard signals
+//!    and never LocalOnly mode.
+//! 5. Mode: LocalOnly blocks everything from being captured at all.
 
 use std::collections::BTreeSet;
 
 /// Cloud mode streams filtered frames to the model; LocalOnly mode lets
-/// nothing leave the device at all.
+/// nothing leave the device at all (and nothing is even captured).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrivacyMode {
     Cloud,
@@ -18,9 +30,22 @@ pub enum PrivacyMode {
 /// the foreground app id and window label, so "com.bkash.bkashapp" and a
 /// window titled "bKash" both hit.
 pub const DEFAULT_PROTECTED_TOKENS: &[&str] = &[
-    "bkash", "nagad", "rocket", "upay", "cellfin", "astha", "citytouch",
-    "brac", "dutchbang", "citybank", "dbbl", "guardian", "keepass",
-    "password", "authenticator", "otp",
+    "bkash",
+    "nagad",
+    "rocket",
+    "upay",
+    "cellfin",
+    "astha",
+    "citytouch",
+    "brac",
+    "dutchbang",
+    "citybank",
+    "dbbl",
+    "guardian",
+    "keepass",
+    "password",
+    "authenticator",
+    "otp",
 ];
 
 #[derive(Debug, Clone)]
@@ -49,17 +74,32 @@ pub enum Verdict {
     Block(BlockReason),
 }
 
+/// Coarse sensitivity class of a screen, derived from the same decision
+/// the gate already made. Useful for logging and UI without leaking more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenClass {
+    Ordinary,
+    Sensitive,
+}
+
 #[derive(Debug, Clone)]
 pub struct PrivacyGate {
     mode: PrivacyMode,
     protected_tokens: BTreeSet<String>,
+    always_block: BTreeSet<String>,
+    always_allow: BTreeSet<String>,
 }
 
 impl PrivacyGate {
     pub fn new(mode: PrivacyMode) -> Self {
         Self {
             mode,
-            protected_tokens: DEFAULT_PROTECTED_TOKENS.iter().map(|s| s.to_ascii_lowercase()).collect(),
+            protected_tokens: DEFAULT_PROTECTED_TOKENS
+                .iter()
+                .map(|s| s.to_ascii_lowercase())
+                .collect(),
+            always_block: BTreeSet::new(),
+            always_allow: BTreeSet::new(),
         }
     }
 
@@ -75,13 +115,23 @@ impl PrivacyGate {
         self.protected_tokens.insert(token.to_ascii_lowercase());
     }
 
+    /// An app id or window-label token that is always blocked, hard.
+    pub fn add_always_block(&mut self, token: &str) {
+        self.always_block.insert(token.to_ascii_lowercase());
+    }
+
+    /// An app id or window-label token exempt from the default token
+    /// list. Never exempts a hard signal or LocalOnly mode.
+    pub fn add_always_allow(&mut self, token: &str) {
+        self.always_allow.insert(token.to_ascii_lowercase());
+    }
+
     pub fn is_protected(&self, text: &str) -> bool {
         let hay = text.to_ascii_lowercase();
         self.protected_tokens.iter().any(|t| hay.contains(t))
     }
 
-    /// The one decision every frame must pass. Order matters: hard
-    /// signals first, then the protected-app list, then the mode.
+    /// The one decision every frame must pass.
     pub fn decide(&self, req: &FrameRequest<'_>) -> Verdict {
         if req.has_password_field {
             return Verdict::Block(BlockReason::PasswordField);
@@ -90,7 +140,14 @@ impl PrivacyGate {
             return Verdict::Block(BlockReason::OtpScreen);
         }
         for candidate in [req.foreground_app, req.window_label.unwrap_or("")] {
-            if self.is_protected(candidate) {
+            let hay = candidate.to_ascii_lowercase();
+            if self.always_block.iter().any(|t| hay.contains(t)) {
+                return Verdict::Block(BlockReason::ProtectedApp(candidate.to_string()));
+            }
+            if self.always_allow.iter().any(|t| hay.contains(t)) {
+                continue;
+            }
+            if self.protected_tokens.iter().any(|t| hay.contains(t)) {
                 return Verdict::Block(BlockReason::ProtectedApp(candidate.to_string()));
             }
         }
@@ -99,6 +156,50 @@ impl PrivacyGate {
         }
         Verdict::Allow
     }
+
+    /// Coarse class of the screen. Same decision, coarser answer.
+    pub fn classify(&self, req: &FrameRequest<'_>) -> ScreenClass {
+        match self.decide(req) {
+            Verdict::Allow => ScreenClass::Ordinary,
+            Verdict::Block(_) => ScreenClass::Sensitive,
+        }
+    }
+}
+
+/// Scrub free text before it may leave the device: every digit in a run
+/// of four or more consecutive digits is replaced with a bullet
+/// character, preserving length so layouts do not shift. Returns the
+/// scrubbed text and how many runs were redacted. This is defense in
+/// depth behind the gate, never a substitute for it.
+pub fn scrub_text(text: &str) -> (String, usize) {
+    let mut out = String::with_capacity(text.len());
+    let mut redactions = 0usize;
+    let mut pending: Vec<char> = Vec::new();
+    for ch in text.chars() {
+        if ch.is_ascii_digit() {
+            pending.push(ch);
+            continue;
+        }
+        flush_digits(&mut pending, &mut out, &mut redactions);
+        out.push(ch);
+    }
+    flush_digits(&mut pending, &mut out, &mut redactions);
+    (out, redactions)
+}
+
+fn flush_digits(pending: &mut Vec<char>, out: &mut String, redactions: &mut usize) {
+    if pending.len() >= 4 {
+        for _ in 0..pending.len() {
+            out.push('•');
+        }
+        *redactions += 1;
+    } else {
+        for d in pending.drain(..) {
+            out.push(d);
+        }
+        return;
+    }
+    pending.clear();
 }
 
 #[cfg(test)]
@@ -110,20 +211,34 @@ mod tests {
     }
 
     fn req<'a>(app: &'a str, label: Option<&'a str>, pw: bool, otp: bool) -> FrameRequest<'a> {
-        FrameRequest { foreground_app: app, window_label: label, has_password_field: pw, looks_like_otp: otp }
+        FrameRequest {
+            foreground_app: app,
+            window_label: label,
+            has_password_field: pw,
+            looks_like_otp: otp,
+        }
     }
 
     #[test]
     fn ordinary_apps_pass() {
-        assert_eq!(gate().decide(&req("com.facebook.katana", None, false, false)), Verdict::Allow);
-        assert_eq!(gate().decide(&req("com.android.settings", Some("Settings"), false, false)), Verdict::Allow);
+        assert_eq!(
+            gate().decide(&req("com.facebook.katana", None, false, false)),
+            Verdict::Allow
+        );
+        assert_eq!(
+            gate().decide(&req("com.android.settings", Some("Settings"), false, false)),
+            Verdict::Allow
+        );
     }
 
     #[test]
     fn bangladeshi_mfs_apps_are_blocked_by_name() {
         let g = gate();
         for app in ["com.bkash.bkashapp", "com.nagad.android", "com.rocket.pro"] {
-            assert!(matches!(g.decide(&req(app, None, false, false)), Verdict::Block(_)), "{app}");
+            assert!(
+                matches!(g.decide(&req(app, None, false, false)), Verdict::Block(_)),
+                "{app}"
+            );
         }
         assert!(matches!(
             g.decide(&req("com.example.app", Some("bKash Pay"), false, false)),
@@ -134,14 +249,123 @@ mod tests {
     #[test]
     fn password_and_otp_never_pass_regardless_of_app() {
         let g = gate();
-        assert_eq!(g.decide(&req("com.example.notes", None, true, false)), Verdict::Block(BlockReason::PasswordField));
-        assert_eq!(g.decide(&req("com.example.sms", None, false, true)), Verdict::Block(BlockReason::OtpScreen));
+        assert_eq!(
+            g.decide(&req("com.example.notes", None, true, false)),
+            Verdict::Block(BlockReason::PasswordField)
+        );
+        assert_eq!(
+            g.decide(&req("com.example.sms", None, false, true)),
+            Verdict::Block(BlockReason::OtpScreen)
+        );
     }
 
     #[test]
     fn local_only_blocks_everything() {
         let mut g = gate();
         g.set_mode(PrivacyMode::LocalOnly);
-        assert_eq!(g.decide(&req("com.facebook.katana", None, false, false)), Verdict::Block(BlockReason::LocalOnlyMode));
+        assert_eq!(
+            g.decide(&req("com.facebook.katana", None, false, false)),
+            Verdict::Block(BlockReason::LocalOnlyMode)
+        );
+    }
+
+    #[test]
+    fn always_allow_exempts_the_token_list_but_nothing_else() {
+        let mut g = gate();
+        g.add_always_allow("com.bankx.partner");
+        assert_eq!(
+            g.decide(&req("com.bankx.partner", None, false, false)),
+            Verdict::Allow
+        );
+        // a hard signal still blocks inside an allow-listed app
+        assert_eq!(
+            g.decide(&req("com.bankx.partner", None, true, false)),
+            Verdict::Block(BlockReason::PasswordField)
+        );
+        // local-only still blocks inside an allow-listed app
+        g.set_mode(PrivacyMode::LocalOnly);
+        assert_eq!(
+            g.decide(&req("com.bankx.partner", None, false, false)),
+            Verdict::Block(BlockReason::LocalOnlyMode)
+        );
+    }
+
+    #[test]
+    fn always_block_wins_over_the_default_list_and_over_allow() {
+        let mut g = gate();
+        g.add_always_allow("com.shadywallet");
+        g.add_always_block("shadywallet");
+        assert!(matches!(
+            g.decide(&req("com.shadywallet", None, false, false)),
+            Verdict::Block(BlockReason::ProtectedApp(_))
+        ));
+        // always_block also catches a window label the token list misses
+        g.add_always_block("insider trader");
+        assert!(matches!(
+            g.decide(&req(
+                "com.example.notes",
+                Some("Insider Trader"),
+                false,
+                false
+            )),
+            Verdict::Block(_)
+        ));
+    }
+
+    #[test]
+    fn custom_token_extends_the_default_list() {
+        let mut g = gate();
+        assert_eq!(
+            g.decide(&req("com.mypaybd.app", None, false, false)),
+            Verdict::Allow
+        );
+        g.add_protected_token("mypaybd");
+        assert!(matches!(
+            g.decide(&req("com.mypaybd.app", None, false, false)),
+            Verdict::Block(_)
+        ));
+    }
+
+    #[test]
+    fn classify_matches_decide() {
+        let g = gate();
+        assert_eq!(
+            g.classify(&req("com.facebook.katana", None, false, false)),
+            ScreenClass::Ordinary
+        );
+        assert_eq!(
+            g.classify(&req("com.bkash.bkashapp", None, false, false)),
+            ScreenClass::Sensitive
+        );
+    }
+
+    #[test]
+    fn scrub_text_masks_digit_runs_of_four_or_more() {
+        let (out, n) = scrub_text("send 1700 to 01712345678 ok");
+        assert_eq!(out, "send •••• to ••••••••••• ok");
+        assert_eq!(n, 2);
+        // short digit runs survive: prices like 120 are not secrets
+        let (out, n) = scrub_text("total 120 taka, order 7");
+        assert_eq!(out, "total 120 taka, order 7");
+        assert_eq!(n, 0);
+        // a run at end of string is caught too
+        let (out, n) = scrub_text("code 998877");
+        assert_eq!(out, "code ••••••");
+        assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn decide_is_fast_even_under_load() {
+        let g = gate();
+        let r = req("com.facebook.katana", None, false, false);
+        let start = std::time::Instant::now();
+        for _ in 0..10_000 {
+            let _ = g.decide(&r);
+        }
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed.as_millis() < 250,
+            "privacy gate too slow: {elapsed:?}"
+        );
     }
 }

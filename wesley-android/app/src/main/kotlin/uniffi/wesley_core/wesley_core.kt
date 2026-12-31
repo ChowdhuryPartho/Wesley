@@ -752,6 +752,16 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -767,13 +777,21 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 // when the library is loaded.
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
-    fun uniffi_wesley_core_checksum_method_sessioncontroller_assistant_streamed(
+    fun uniffi_wesley_core_checksum_method_sessioncontroller_add_always_allow_app(
+): Short
+fun uniffi_wesley_core_checksum_method_sessioncontroller_add_always_block_app(
+): Short
+fun uniffi_wesley_core_checksum_method_sessioncontroller_add_protected_token(
+): Short
+fun uniffi_wesley_core_checksum_method_sessioncontroller_assistant_streamed(
 ): Short
 fun uniffi_wesley_core_checksum_method_sessioncontroller_begin_listening(
 ): Short
 fun uniffi_wesley_core_checksum_method_sessioncontroller_cancel_action(
 ): Short
 fun uniffi_wesley_core_checksum_method_sessioncontroller_cancel_all(
+): Short
+fun uniffi_wesley_core_checksum_method_sessioncontroller_classify_screen(
 ): Short
 fun uniffi_wesley_core_checksum_method_sessioncontroller_finish(
 ): Short
@@ -792,6 +810,8 @@ fun uniffi_wesley_core_checksum_method_sessioncontroller_queue_tap(
 fun uniffi_wesley_core_checksum_method_sessioncontroller_queue_type(
 ): Short
 fun uniffi_wesley_core_checksum_method_sessioncontroller_screen_allowed(
+): Short
+fun uniffi_wesley_core_checksum_method_sessioncontroller_scrub_text(
 ): Short
 fun uniffi_wesley_core_checksum_method_sessioncontroller_set_dry_run(
 ): Short
@@ -860,6 +880,12 @@ fun uniffi_wesley_core_fn_free_sessioncontroller(`ptr`: Pointer,uniffi_out_err: 
 ): Unit
 fun uniffi_wesley_core_fn_constructor_sessioncontroller_new(`dryRun`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Pointer
+fun uniffi_wesley_core_fn_method_sessioncontroller_add_always_allow_app(`ptr`: Pointer,`app`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+fun uniffi_wesley_core_fn_method_sessioncontroller_add_always_block_app(`ptr`: Pointer,`app`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+fun uniffi_wesley_core_fn_method_sessioncontroller_add_protected_token(`ptr`: Pointer,`token`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_wesley_core_fn_method_sessioncontroller_assistant_streamed(`ptr`: Pointer,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_wesley_core_fn_method_sessioncontroller_begin_listening(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -868,6 +894,8 @@ fun uniffi_wesley_core_fn_method_sessioncontroller_cancel_action(`ptr`: Pointer,
 ): Unit
 fun uniffi_wesley_core_fn_method_sessioncontroller_cancel_all(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_wesley_core_fn_method_sessioncontroller_classify_screen(`ptr`: Pointer,`foregroundApp`: RustBuffer.ByValue,`windowLabel`: RustBuffer.ByValue,`hasPasswordField`: Byte,`looksLikeOtp`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_wesley_core_fn_method_sessioncontroller_finish(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_wesley_core_fn_method_sessioncontroller_interrupt(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -886,6 +914,8 @@ fun uniffi_wesley_core_fn_method_sessioncontroller_queue_type(`ptr`: Pointer,`te
 ): Long
 fun uniffi_wesley_core_fn_method_sessioncontroller_screen_allowed(`ptr`: Pointer,`foregroundApp`: RustBuffer.ByValue,`windowLabel`: RustBuffer.ByValue,`hasPasswordField`: Byte,`looksLikeOtp`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+fun uniffi_wesley_core_fn_method_sessioncontroller_scrub_text(`ptr`: Pointer,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_wesley_core_fn_method_sessioncontroller_set_dry_run(`ptr`: Pointer,`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_wesley_core_fn_method_sessioncontroller_set_local_only(`ptr`: Pointer,`localOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -1022,6 +1052,15 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_add_always_allow_app() != 47379.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_add_always_block_app() != 30714.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_add_protected_token() != 5407.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_assistant_streamed() != 60334.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1032,6 +1071,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_cancel_all() != 25724.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_classify_screen() != 47500.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_finish() != 58648.toShort()) {
@@ -1059,6 +1101,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_screen_allowed() != 41357.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_scrub_text() != 7550.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_wesley_core_checksum_method_sessioncontroller_set_dry_run() != 46038.toShort()) {
@@ -1472,6 +1517,23 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 public interface SessionControllerInterface {
     
+    /**
+     * Exempt one app from the default protected-token list. Never
+     * exempts a password field, an OTP screen or LocalOnly mode.
+     */
+    fun `addAlwaysAllowApp`(`app`: kotlin.String)
+    
+    /**
+     * Hard-block an app for this session. Wins over allow-lists.
+     */
+    fun `addAlwaysBlockApp`(`app`: kotlin.String)
+    
+    /**
+     * Teach the gate a new protected token (an app id or window-label
+     * fragment). Additive to the built-in list.
+     */
+    fun `addProtectedToken`(`token`: kotlin.String)
+    
     fun `assistantStreamed`(`text`: kotlin.String)
     
     fun `beginListening`()
@@ -1479,6 +1541,12 @@ public interface SessionControllerInterface {
     fun `cancelAction`(`id`: kotlin.ULong)
     
     fun `cancelAll`()
+    
+    /**
+     * Coarse class of the screen under the current policy: "Ordinary"
+     * or "Sensitive".
+     */
+    fun `classifyScreen`(`foregroundApp`: kotlin.String, `windowLabel`: kotlin.String?, `hasPasswordField`: kotlin.Boolean, `looksLikeOtp`: kotlin.Boolean): kotlin.String
     
     fun `finish`()
     
@@ -1507,6 +1575,12 @@ public interface SessionControllerInterface {
      * Should the current screen be captured and sent anywhere?
      */
     fun `screenAllowed`(`foregroundApp`: kotlin.String, `windowLabel`: kotlin.String?, `hasPasswordField`: kotlin.Boolean, `looksLikeOtp`: kotlin.Boolean): kotlin.Boolean
+    
+    /**
+     * Scrub free text before it may leave the device: digit runs of
+     * four or more are masked. Defense in depth behind the gate.
+     */
+    fun `scrubText`(`text`: kotlin.String): kotlin.String
     
     fun `setDryRun`(`on`: kotlin.Boolean)
     
@@ -1611,6 +1685,50 @@ open class SessionController: Disposable, AutoCloseable, SessionControllerInterf
     }
 
     
+    /**
+     * Exempt one app from the default protected-token list. Never
+     * exempts a password field, an OTP screen or LocalOnly mode.
+     */override fun `addAlwaysAllowApp`(`app`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_wesley_core_fn_method_sessioncontroller_add_always_allow_app(
+        it, FfiConverterString.lower(`app`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Hard-block an app for this session. Wins over allow-lists.
+     */override fun `addAlwaysBlockApp`(`app`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_wesley_core_fn_method_sessioncontroller_add_always_block_app(
+        it, FfiConverterString.lower(`app`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Teach the gate a new protected token (an app id or window-label
+     * fragment). Additive to the built-in list.
+     */override fun `addProtectedToken`(`token`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_wesley_core_fn_method_sessioncontroller_add_protected_token(
+        it, FfiConverterString.lower(`token`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(WesleyException::class)override fun `assistantStreamed`(`text`: kotlin.String)
         = 
     callWithPointer {
@@ -1654,6 +1772,22 @@ open class SessionController: Disposable, AutoCloseable, SessionControllerInterf
 }
     }
     
+    
+
+    
+    /**
+     * Coarse class of the screen under the current policy: "Ordinary"
+     * or "Sensitive".
+     */override fun `classifyScreen`(`foregroundApp`: kotlin.String, `windowLabel`: kotlin.String?, `hasPasswordField`: kotlin.Boolean, `looksLikeOtp`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_wesley_core_fn_method_sessioncontroller_classify_screen(
+        it, FfiConverterString.lower(`foregroundApp`),FfiConverterOptionalString.lower(`windowLabel`),FfiConverterBoolean.lower(`hasPasswordField`),FfiConverterBoolean.lower(`looksLikeOtp`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -1768,6 +1902,22 @@ open class SessionController: Disposable, AutoCloseable, SessionControllerInterf
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_wesley_core_fn_method_sessioncontroller_screen_allowed(
         it, FfiConverterString.lower(`foregroundApp`),FfiConverterOptionalString.lower(`windowLabel`),FfiConverterBoolean.lower(`hasPasswordField`),FfiConverterBoolean.lower(`looksLikeOtp`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Scrub free text before it may leave the device: digit runs of
+     * four or more are masked. Defense in depth behind the gate.
+     */override fun `scrubText`(`text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_wesley_core_fn_method_sessioncontroller_scrub_text(
+        it, FfiConverterString.lower(`text`),_status)
 }
     }
     )

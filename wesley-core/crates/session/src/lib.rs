@@ -5,6 +5,10 @@
 //! settle() step that guarantees an interrupted task never leaves
 //! half-finished state behind.
 
+/// Conversation history is capped so a long-running session cannot grow
+/// without bound on a phone.
+const MAX_HISTORY: usize = 512;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionState {
     Idle,
@@ -46,7 +50,11 @@ pub struct Session {
 
 impl Session {
     pub fn new(dry_run: bool) -> Self {
-        Self { state: SessionState::Idle, dry_run, history: Vec::new() }
+        Self {
+            state: SessionState::Idle,
+            dry_run,
+            history: Vec::new(),
+        }
     }
 
     pub fn state(&self) -> SessionState {
@@ -61,13 +69,27 @@ impl Session {
         self.dry_run = dry_run;
     }
 
+    /// True while a turn is in flight (thinking, acting or interrupting).
+    pub fn in_flight(&self) -> bool {
+        !matches!(self.state, SessionState::Idle | SessionState::Listening)
+    }
+
     pub fn history(&self) -> &[Turn] {
         &self.history
     }
 
+    fn remember(&mut self, turn: Turn) {
+        if self.history.len() >= MAX_HISTORY {
+            self.history.remove(0);
+        }
+        self.history.push(turn);
+    }
+
     pub fn begin_listening(&mut self) -> Result<(), SessionError> {
         if self.state != SessionState::Idle && self.state != SessionState::Interrupting {
-            return Err(SessionError("cannot start listening while a turn is in flight"));
+            return Err(SessionError(
+                "cannot start listening while a turn is in flight",
+            ));
         }
         self.state = SessionState::Listening;
         Ok(())
@@ -78,7 +100,10 @@ impl Session {
         if self.state != SessionState::Listening {
             return Err(SessionError("cannot accept speech outside Listening"));
         }
-        self.history.push(Turn { role: Role::User, text: text.into() });
+        self.remember(Turn {
+            role: Role::User,
+            text: text.into(),
+        });
         self.state = SessionState::Thinking;
         Ok(())
     }
@@ -89,7 +114,10 @@ impl Session {
         if self.state != SessionState::Thinking {
             return Err(SessionError("cannot stream an answer outside Thinking"));
         }
-        self.history.push(Turn { role: Role::Assistant, text: text.into() });
+        self.remember(Turn {
+            role: Role::Assistant,
+            text: text.into(),
+        });
         self.state = SessionState::Acting;
         Ok(())
     }
@@ -159,5 +187,50 @@ mod tests {
         s.settle().unwrap();
         assert_eq!(s.state(), SessionState::Idle);
         assert!(s.finish().is_err());
+    }
+
+    #[test]
+    fn in_flight_tracks_the_busy_states() {
+        let mut s = Session::new(false);
+        assert!(!s.in_flight());
+        s.begin_listening().unwrap();
+        assert!(!s.in_flight(), "listening for the user is not busy");
+        s.user_spoke("go").unwrap();
+        assert!(s.in_flight());
+        s.assistant_streamed("ok").unwrap();
+        assert!(s.in_flight());
+        s.finish().unwrap();
+        assert!(!s.in_flight());
+    }
+
+    #[test]
+    fn history_is_capped_never_grows_without_bound() {
+        let mut s = Session::new(false);
+        let pairs = MAX_HISTORY / 2 + 50;
+        for i in 0..pairs {
+            s.begin_listening().unwrap();
+            s.user_spoke(format!("msg {i}")).unwrap();
+            s.assistant_streamed("ok").unwrap();
+            s.finish().unwrap();
+        }
+        assert_eq!(s.history().len(), MAX_HISTORY);
+        // the oldest turns were dropped, the newest survive
+        assert_ne!(s.history()[0].text, "msg 0");
+        assert!(s
+            .history()
+            .iter()
+            .any(|t| t.text == format!("msg {}", pairs - 1)));
+    }
+
+    #[test]
+    fn can_listen_again_after_a_settled_interrupt() {
+        let mut s = Session::new(false);
+        s.begin_listening().unwrap();
+        s.user_spoke("one").unwrap();
+        s.interrupt();
+        s.settle().unwrap();
+        s.begin_listening().unwrap();
+        s.user_spoke("two").unwrap();
+        assert_eq!(s.state(), SessionState::Thinking);
     }
 }
