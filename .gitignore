@@ -5,7 +5,7 @@ local.properties
 .idea/
 *.iml
 captures/
-.cargo/config.toml
+**/.cargo/config.toml
 externalNativeBuild/
 .cxx/
-.cargo/config.toml
+**/.cargo/config.toml
