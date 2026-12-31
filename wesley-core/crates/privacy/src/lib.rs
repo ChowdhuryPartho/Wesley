@@ -68,6 +68,46 @@ pub enum BlockReason {
     LocalOnlyMode,
 }
 
+/// Zero-width characters an attacker can hide inside an app id or
+/// window label to dodge token matching.
+const ZERO_WIDTH: &[char] = &['\u{200B}', '\u{200C}', '\u{200D}', '\u{FEFF}'];
+
+/// Fold one look-alike character to its Latin base. A Cyrillic а in
+/// "bkаsh" must not slip past the gate.
+fn fold_confusable(c: char) -> char {
+    match c {
+        '\u{0430}' => 'a', // а
+        '\u{0435}' => 'e', // е
+        '\u{043E}' => 'o', // о
+        '\u{0441}' => 'c', // с
+        '\u{0445}' => 'x', // х
+        '\u{0443}' => 'y', // у
+        '\u{0440}' => 'p', // р
+        '\u{0456}' => 'i', // і
+        '\u{0455}' => 's', // ѕ
+        '\u{04BB}' => 'h', // һ
+        '\u{043A}' => 'k', // к
+        '\u{043C}' => 'm', // м
+        '\u{0442}' => 't', // т
+        '\u{0432}' => 'b', // в
+        '\u{043D}' => 'h', // н
+        '\u{0433}' => 'g', // г
+        other => other,
+    }
+}
+
+/// Fold a token to its matching form: zero-width characters removed,
+/// homoglyph confusables folded to their Latin base, lowercased.
+pub fn normalize_token(text: &str) -> String {
+    text.chars()
+        .filter(|c| !ZERO_WIDTH.contains(c))
+        .collect::<String>()
+        .to_lowercase()
+        .chars()
+        .map(fold_confusable)
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Allow,
@@ -127,7 +167,7 @@ impl PrivacyGate {
     }
 
     pub fn is_protected(&self, text: &str) -> bool {
-        let hay = text.to_ascii_lowercase();
+        let hay = normalize_token(text);
         self.protected_tokens.iter().any(|t| hay.contains(t))
     }
 
@@ -140,7 +180,7 @@ impl PrivacyGate {
             return Verdict::Block(BlockReason::OtpScreen);
         }
         for candidate in [req.foreground_app, req.window_label.unwrap_or("")] {
-            let hay = candidate.to_ascii_lowercase();
+            let hay = normalize_token(candidate);
             if self.always_block.iter().any(|t| hay.contains(t)) {
                 return Verdict::Block(BlockReason::ProtectedApp(candidate.to_string()));
             }
@@ -352,6 +392,23 @@ mod tests {
         let (out, n) = scrub_text("code 998877");
         assert_eq!(out, "code ••••••");
         assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn homoglyph_spoofs_cannot_slip_past_the_gate() {
+        let g = gate();
+        // "bkаsh" with a Cyrillic а, and "bkash" with a zero-width joiner
+        let spoofed = "bk\u{0430}sh";
+        assert!(matches!(
+            g.decide(&req(spoofed, None, false, false)),
+            Verdict::Block(_)
+        ));
+        let invisible = "bk\u{200B}ash";
+        assert!(matches!(
+            g.decide(&req(invisible, None, false, false)),
+            Verdict::Block(_)
+        ));
+        assert_eq!(normalize_token("BK\u{0410}SH"), "bkash");
     }
 
     #[test]

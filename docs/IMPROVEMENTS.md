@@ -1,0 +1,78 @@
+# Wesley improvement ledger: 50 scopes a day, 7 days, 350 total
+
+The mandate: work like a FAANG engineering team. Every day the team
+surfaces 50 concrete improvement scopes across security, performance,
+UX, reliability and architecture, and implements what it can that day,
+for real: shipped means compiled, tested, clippy-clean, CI green. An
+item is checked only when its proof is on main. Scope sources: threat
+model, latency budgets, UX walk-through, user-stated principles, code
+review of the existing crates.
+
+Legend: [x] shipped (proof on main) · [~] partial (work merged, rest
+queued) · [ ] queued.
+
+## Day 1 batch (Fri Jan 1)
+
+### Security
+1. [x] Spoof-resistant token matching: zero-width characters stripped, Cyrillic homoglyphs folded, lowercased (normalize_token + tests)
+2. [ ] Capture rate limiting: no more than one frame per app per N ms
+3. [ ] Frame hash dedup: identical screens are not re-sent
+4. [ ] Encrypted-at-rest settings store (no plaintext prefs)
+5. [ ] Keystore-backed token storage design + stub interface
+6. [ ] Certificate pinning design for provider traffic
+7. [ ] Crash/telemetry scrubber: provable no-screen-content guarantee
+8. [ ] Privacy gate adversarial suite: hostile app ids, label spoofs, RTL marks
+9. [ ] Session auto-lock after idle timeout
+10. [ ] Clipboard content never leaves the device (class-level rule)
+11. [ ] Zeroize audio buffers after use
+12. [ ] On-screen indicator whenever capture is live
+13. [ ] Core .so build-hash check at app start (tamper signal)
+14. [ ] Least-privilege audit of every manifest permission
+15. [x] Vulnerability disclosure + dependency audit job in CI (SECURITY.md + cargo-audit)
+
+### Performance
+16. [ ] Criterion benchmarks: privacy gate, queue drain, scrub_text
+17. [ ] Zero-copy frame pipeline design note + prototype seam
+18. [ ] Release profile: LTO, codegen-units, panic=abort evaluation
+19. [ ] .so size budget + report in CI
+20. [ ] Cold start budget under 1s, measured
+21. [ ] Battery: no wakeups while session is idle
+22. [ ] Audio path: fixed buffers, zero allocation per frame
+23. [ ] Lock-free queue snapshot for the overlay preview
+24. [ ] Intern app id strings
+25. [ ] Binary size diff comment on dependency PRs
+
+### UX (Apple-level bar)
+26. [ ] Design system: type scale, 8pt spacing grid, motion tokens from the logo
+27. [ ] First-run onboarding in plain Bangla + English
+28. [ ] Overlay ring haptics + approve/deny gesture per action
+29. [ ] Settings screen: dry-run toggle, local-only toggle, protected apps list
+30. [ ] Adaptive dark/light theme derived from the logo palette
+31. [ ] Reduce-motion support everywhere
+32. [ ] Screen-reader labels on every interactive element
+33. [ ] One-line, human error states (no codes in the user's face)
+34. [ ] Notification channels: silent by default
+35. [ ] Voice-first home screen, one primary action
+36. [ ] Undo for destructive actions
+37. [ ] Live privacy indicator during capture
+
+### Reliability
+38. [ ] Crash-free session recovery: state snapshot + restore
+39. [ ] Watchdog: service restart on kill
+40. [ ] Action retry with backoff on transient failure
+41. [ ] Offline mode: queue the request, run when back online
+42. [ ] Structured logging with privacy scrubbing built in
+43. [ ] Bridge integration test harness
+44. [ ] Device matrix test plan (low-end Android first)
+45. [ ] Staged rollout checklist
+
+### Architecture & governance
+46. [ ] Capability/studio module registry
+47. [ ] Event bus across the Kotlin/Rust seam
+48. [ ] Config-as-data: privacy policy loadable from TOML
+49. [ ] On-device data versioning + upgrade path
+50. [x] Open-source governance: CONTRIBUTING.md + issue templates
+
+Day 1 shipped so far: 3 of 50, with the spoof-proofing of the privacy
+gate being the one that matters most. The other 47 are queued in
+priority order; the team works them continuously.
