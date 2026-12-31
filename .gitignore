@@ -1,0 +1,10 @@
+target/
+build/
+.gradle/
+local.properties
+.idea/
+*.iml
+captures/
+.cargo/config.toml
+externalNativeBuild/
+.cxx/

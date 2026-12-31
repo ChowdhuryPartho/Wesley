@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Wesley</string>
+    <string name="accessibility_label">Wesley Assistant</string>
+    <string name="accessibility_description">Lets Wesley read the screen and perform the actions you ask for. Protected apps are never captured.</string>
+</resources>
