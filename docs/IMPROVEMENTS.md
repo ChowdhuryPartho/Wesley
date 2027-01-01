@@ -15,16 +15,16 @@ queued) · [ ] queued.
 
 ### Security
 1. [x] Spoof-resistant token matching: zero-width characters stripped, Cyrillic homoglyphs folded, lowercased (normalize_token + tests)
-2. [ ] Capture rate limiting: no more than one frame per app per N ms
-3. [ ] Frame hash dedup: identical screens are not re-sent
+2. [x] Capture rate limiting: no more than one frame per app per N ms (CaptureRateLimiter, injectable clock, bounded tracking + tests): no more than one frame per app per N ms
+3. [x] Frame hash dedup: identical screens are not re-sent (FrameDedup, FNV-1a in-tree, flip-flop detection + reference-vector tests): identical screens are not re-sent
 4. [ ] Encrypted-at-rest settings store (no plaintext prefs)
 5. [ ] Keystore-backed token storage design + stub interface
 6. [ ] Certificate pinning design for provider traffic
 7. [ ] Crash/telemetry scrubber: provable no-screen-content guarantee
-8. [ ] Privacy gate adversarial suite: hostile app ids, label spoofs, RTL marks
+8. [x] Privacy gate adversarial suite: hostile app ids, label spoofs, RTL marks (bidi control stripping added to normalize_token + adversarial tests): hostile app ids, label spoofs, RTL marks
 9. [ ] Session auto-lock after idle timeout
-10. [ ] Clipboard content never leaves the device (class-level rule)
-11. [ ] Zeroize audio buffers after use
+10. [x] Clipboard content never leaves the device (class-level rule): ClipboardEnvelope, metadata-only egress, zero-on-purge/drop (class-level rule)
+11. [x] Zeroize audio buffers after use (SecureBuffer, volatile zero-on-drop and wipe()) after use
 12. [ ] On-screen indicator whenever capture is live
 13. [ ] Core .so build-hash check at app start (tamper signal)
 14. [ ] Least-privilege audit of every manifest permission
@@ -59,9 +59,9 @@ queued) · [ ] queued.
 ### Reliability
 38. [ ] Crash-free session recovery: state snapshot + restore
 39. [ ] Watchdog: service restart on kill
-40. [ ] Action retry with backoff on transient failure
+40. [x] Action retry with backoff on transient failure (RetryPolicy, capped exponential, executor-facing next_try()) on transient failure
 41. [ ] Offline mode: queue the request, run when back online
-42. [ ] Structured logging with privacy scrubbing built in
+42. [x] Structured logging with privacy scrubbing built in (privacy_log::format_line, scrub_text applied, 512-char cap) built in
 43. [ ] Bridge integration test harness
 44. [ ] Device matrix test plan (low-end Android first)
 45. [ ] Staged rollout checklist
@@ -73,6 +73,10 @@ queued) · [ ] queued.
 49. [ ] On-device data versioning + upgrade path
 50. [x] Open-source governance: CONTRIBUTING.md + issue templates
 
-Day 1 shipped so far: 3 of 50, with the spoof-proofing of the privacy
-gate being the one that matters most. The other 47 are queued in
-priority order; the team works them continuously.
+Day 1 shipped so far: 10 of 50. Security leads: spoof-proof token
+matching now also strips bidi control characters, capture is rate
+limited per app, identical frames are deduped before they can be sent
+twice, clipboard content is structurally unable to leave the device,
+sensitive buffers zero on drop, and every log line is scrubbed through
+the same filter as captured frames. The other 40 are queued in priority
+order; the team works them continuously.

@@ -6,6 +6,10 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
+pub mod retry;
+
+pub use retry::RetryPolicy;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Tap { x: i32, y: i32 },

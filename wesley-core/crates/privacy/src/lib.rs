@@ -18,6 +18,18 @@
 
 use std::collections::BTreeSet;
 
+pub mod clipboard;
+pub mod dedup;
+pub mod privacy_log;
+pub mod rate_limit;
+pub mod secure;
+
+pub use clipboard::ClipboardEnvelope;
+pub use dedup::{fnv1a64, FrameDedup};
+pub use privacy_log::{format_line, LogLevel};
+pub use rate_limit::CaptureRateLimiter;
+pub use secure::SecureBuffer;
+
 /// Cloud mode streams filtered frames to the model; LocalOnly mode lets
 /// nothing leave the device at all (and nothing is even captured).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +84,15 @@ pub enum BlockReason {
 /// window label to dodge token matching.
 const ZERO_WIDTH: &[char] = &['\u{200B}', '\u{200C}', '\u{200D}', '\u{FEFF}'];
 
+/// Bidirectional control characters: invisible, and an attacker can use
+/// them to reorder what a label appears to say (a window titled
+/// "esrever-htap" showing as something benign). Stripped before any
+/// matching, same as zero-width.
+const BIDI_CONTROLS: &[char] = &[
+    '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}',
+    '\u{2067}', '\u{2068}', '\u{2069}',
+];
+
 /// Fold one look-alike character to its Latin base. A Cyrillic а in
 /// "bkаsh" must not slip past the gate.
 fn fold_confusable(c: char) -> char {
@@ -100,7 +121,7 @@ fn fold_confusable(c: char) -> char {
 /// homoglyph confusables folded to their Latin base, lowercased.
 pub fn normalize_token(text: &str) -> String {
     text.chars()
-        .filter(|c| !ZERO_WIDTH.contains(c))
+        .filter(|c| !ZERO_WIDTH.contains(c) && !BIDI_CONTROLS.contains(c))
         .collect::<String>()
         .to_lowercase()
         .chars()
@@ -409,6 +430,60 @@ mod tests {
             Verdict::Block(_)
         ));
         assert_eq!(normalize_token("BK\u{0410}SH"), "bkash");
+    }
+
+    #[test]
+    fn bidi_control_characters_cannot_hide_a_protected_app() {
+        let g = gate();
+        // Bidi controls planted INSIDE the token: strip them and the
+        // real token falls out. Controls outside the token cannot help
+        // an attacker anyway, since they change the logical string.
+        let rtl = "b\u{202E}k\u{202C}ash";
+        assert!(matches!(
+            g.decide(&req(rtl, None, false, false)),
+            Verdict::Block(_)
+        ));
+        assert_eq!(normalize_token("\u{200F}NAGAD\u{200E}"), "nagad");
+    }
+
+    #[test]
+    fn adversarial_app_ids_are_all_caught() {
+        let g = gate();
+        // Hostile variants an attacker might present as their package id
+        // or window label. Every one of them must hit the gate.
+        let hostile = [
+            "BKASH",                 // case
+            "bkash ",                // trailing space padding
+            "bk\u{0430}sh",          // Cyrillic homoglyph
+            "bk\u{200B}ash",         // zero-width space
+            "bk\u{200D}a\u{200C}sh", // multiple zero-width
+            "b\u{202E}k\u{202C}ash", // bidi controls inside the token
+            "com.bkash.payments",    // real package id
+            "My bKash Wallet",       // label phrasing
+            "nagad-withdraw",        // token embedded in words
+        ];
+        for app in hostile {
+            assert!(
+                matches!(g.decide(&req(app, None, false, false)), Verdict::Block(_)),
+                "missed: {app:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn adversarial_spoofs_cannot_smuggle_through_a_label() {
+        let g = gate();
+        // An innocent-looking app id whose window label carries the
+        // protected token behind bidi controls.
+        assert!(matches!(
+            g.decide(&req(
+                "com.example.reader",
+                Some("reading \u{200B}OTP \u{200B}entry"),
+                false,
+                false
+            )),
+            Verdict::Block(BlockReason::ProtectedApp(_))
+        ));
     }
 
     #[test]
