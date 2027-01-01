@@ -9,6 +9,10 @@
 /// without bound on a phone.
 const MAX_HISTORY: usize = 512;
 
+/// A session left unattended locks itself and wipes its conversation
+/// history. Five minutes, FAANG-style auto-lock.
+const DEFAULT_IDLE_LOCK: std::time::Duration = std::time::Duration::from_secs(300);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionState {
     Idle,
@@ -46,15 +50,51 @@ pub struct Session {
     state: SessionState,
     dry_run: bool,
     history: Vec<Turn>,
+    idle_lock: std::time::Duration,
+    last_activity: std::time::Instant,
 }
 
 impl Session {
     pub fn new(dry_run: bool) -> Self {
+        Self::new_at(dry_run, std::time::Instant::now())
+    }
+
+    pub fn new_at(dry_run: bool, now: std::time::Instant) -> Self {
         Self {
             state: SessionState::Idle,
             dry_run,
             history: Vec::new(),
+            idle_lock: DEFAULT_IDLE_LOCK,
+            last_activity: now,
         }
+    }
+
+    /// Auto-lock timeout. Settable so tests and the settings screen can
+    /// tune it; a zero timeout locks on the next check.
+    pub fn set_idle_lock(&mut self, timeout: std::time::Duration) {
+        self.idle_lock = timeout;
+    }
+
+    pub fn idle_lock(&self) -> std::time::Duration {
+        self.idle_lock
+    }
+
+    /// True when the session sat idle past its timeout: history is wiped
+    /// (nothing sensitive lingers) and the state drops back to Idle.
+    pub fn check_auto_lock(&mut self, now: std::time::Instant) -> bool {
+        let idle = now.saturating_duration_since(self.last_activity);
+        if idle >= self.idle_lock && self.state != SessionState::Idle {
+            self.history.clear();
+            self.state = SessionState::Idle;
+            self.last_activity = now;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn touch(&mut self) {
+        self.last_activity = std::time::Instant::now();
     }
 
     pub fn state(&self) -> SessionState {
@@ -92,6 +132,7 @@ impl Session {
             ));
         }
         self.state = SessionState::Listening;
+        self.touch();
         Ok(())
     }
 
@@ -105,6 +146,7 @@ impl Session {
             text: text.into(),
         });
         self.state = SessionState::Thinking;
+        self.touch();
         Ok(())
     }
 
@@ -119,6 +161,7 @@ impl Session {
             text: text.into(),
         });
         self.state = SessionState::Acting;
+        self.touch();
         Ok(())
     }
 
@@ -187,6 +230,32 @@ mod tests {
         s.settle().unwrap();
         assert_eq!(s.state(), SessionState::Idle);
         assert!(s.finish().is_err());
+    }
+
+    #[test]
+    fn auto_lock_wipes_history_after_idle_timeout() {
+        let t0 = std::time::Instant::now();
+        let mut s = Session::new_at(false, t0);
+        s.begin_listening().unwrap();
+        s.user_spoke("send the report").unwrap();
+        assert!(!s.check_auto_lock(t0 + std::time::Duration::from_secs(60)));
+        assert_eq!(s.history().len(), 1, "fresh session must not lock early");
+        assert!(s.check_auto_lock(t0 + std::time::Duration::from_secs(301)));
+        assert_eq!(s.state(), SessionState::Idle);
+        assert!(s.history().is_empty(), "locked session keeps nothing");
+    }
+
+    #[test]
+    fn auto_lock_timeout_is_configurable() {
+        let t0 = std::time::Instant::now();
+        let mut s = Session::new_at(false, t0);
+        s.set_idle_lock(std::time::Duration::from_secs(1));
+        s.begin_listening().unwrap();
+        assert!(s.check_auto_lock(t0 + std::time::Duration::from_secs(2)));
+        assert_eq!(s.state(), SessionState::Idle);
+        // after locking, the state machine starts clean again
+        s.begin_listening().unwrap();
+        assert_eq!(s.state(), SessionState::Listening);
     }
 
     #[test]

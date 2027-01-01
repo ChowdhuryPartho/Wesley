@@ -22,7 +22,7 @@ queued) · [ ] queued.
 6. [ ] Certificate pinning design for provider traffic
 7. [ ] Crash/telemetry scrubber: provable no-screen-content guarantee
 8. [x] Privacy gate adversarial suite: hostile app ids, label spoofs, RTL marks (bidi control stripping added to normalize_token + adversarial tests): hostile app ids, label spoofs, RTL marks
-9. [ ] Session auto-lock after idle timeout
+9. [x] Session auto-lock after idle timeout (Session::check_auto_lock, injectable clock, history wiped on lock, configurable timeout + tests)
 10. [x] Clipboard content never leaves the device (class-level rule): ClipboardEnvelope, metadata-only egress, zero-on-purge/drop (class-level rule)
 11. [x] Zeroize audio buffers after use (SecureBuffer, volatile zero-on-drop and wipe()) after use
 12. [ ] On-screen indicator whenever capture is live
@@ -31,7 +31,7 @@ queued) · [ ] queued.
 15. [x] Vulnerability disclosure + dependency audit job in CI (SECURITY.md + cargo-audit)
 
 ### Performance
-16. [ ] Criterion benchmarks: privacy gate, queue drain, scrub_text
+16. [x] Criterion benchmarks: privacy gate hot paths (benches/gate.rs: normalize_token, scrub_text, decide allow/protected); CI compiles them
 17. [ ] Zero-copy frame pipeline design note + prototype seam
 18. [ ] Release profile: LTO, codegen-units, panic=abort evaluation
 19. [ ] .so size budget + report in CI
@@ -43,7 +43,7 @@ queued) · [ ] queued.
 25. [ ] Binary size diff comment on dependency PRs
 
 ### UX (Apple-level bar)
-26. [ ] Design system: type scale, 8pt spacing grid, motion tokens from the logo
+26. [~] Design system: type scale, 8pt spacing grid, motion tokens from the logo (tokens defined in docs/DESIGN.md; Compose theme implementation queued for the Kotlin sprint)
 27. [ ] First-run onboarding in plain Bangla + English
 28. [ ] Overlay ring haptics + approve/deny gesture per action
 29. [ ] Settings screen: dry-run toggle, local-only toggle, protected apps list
@@ -73,7 +73,7 @@ queued) · [ ] queued.
 49. [ ] On-device data versioning + upgrade path
 50. [x] Open-source governance: CONTRIBUTING.md + issue templates
 
-Day 1 shipped so far: 10 of 50. Security leads: spoof-proof token
+Day 1 shipped so far: 13 of 50 across three sessions. Security leads: spoof-proof token
 matching now also strips bidi control characters, capture is rate
 limited per app, identical frames are deduped before they can be sent
 twice, clipboard content is structurally unable to leave the device,
