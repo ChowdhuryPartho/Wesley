@@ -13,7 +13,7 @@ wesley-session = { path = "../session" }
 wesley-privacy = { path = "../privacy" }
 wesley-agent = { path = "../agent" }
 wesley-provider = { path = "../provider" }
-uniffi = { version = "0.29", features = ["cli"] }
+uniffi = { version = "0.33", features = ["cli"] }
 
 [[bin]]
 name = "uniffi-bindgen"
