@@ -13,8 +13,10 @@ pub use retry::RetryPolicy;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Tap { x: i32, y: i32 },
+    LongPress { x: i32, y: i32 },
     Scroll { dy: i32 },
     Type { text: String },
+    Key { name: String },
     OpenApp { package: String },
     Wait { ms: u64 },
 }
@@ -23,6 +25,8 @@ impl Action {
     pub fn describe(&self) -> String {
         match self {
             Action::Tap { x, y } => format!("tap {x},{y}"),
+            Action::LongPress { x, y } => format!("long-press {x},{y}"),
+            Action::Key { name } => format!("key {name}"),
             Action::Scroll { dy } => format!("scroll {dy}"),
             Action::Type { text } => format!("type \"{text}\""),
             Action::OpenApp { package } => format!("open {package}"),

@@ -1075,6 +1075,7 @@ dependencies = [
  "uniffi",
  "wesley-agent",
  "wesley-privacy",
+ "wesley-provider",
  "wesley-session",
 ]
 

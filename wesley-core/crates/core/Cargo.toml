@@ -12,6 +12,7 @@ name = "wesley_core"
 wesley-session = { path = "../session" }
 wesley-privacy = { path = "../privacy" }
 wesley-agent = { path = "../agent" }
+wesley-provider = { path = "../provider" }
 uniffi = { version = "0.29", features = ["cli"] }
 
 [[bin]]
