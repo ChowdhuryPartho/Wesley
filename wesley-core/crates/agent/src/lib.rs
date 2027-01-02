@@ -40,6 +40,29 @@ pub enum Priority {
     Later,
 }
 
+/// Authorization level a queued action carries. The protocol layer
+/// classifies; the queue enforces: a `Sensitive` or `HighImpact` action
+/// is held until the user authorizes it, and dry-run never holds
+/// because a preview cannot touch the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Risk {
+    /// Navigation and gesture: reversible by nature. Runs immediately.
+    Reversible,
+    /// Puts content into the device (typed text) or launches an app.
+    /// Held until authorized.
+    Sensitive,
+    /// Financial or irreversible. Held until authorized; the protocol
+    /// layer refuses to express one, so holding one here is defense in
+    /// depth, not the front line.
+    HighImpact,
+}
+
+impl Risk {
+    pub fn needs_authorization(self) -> bool {
+        !matches!(self, Risk::Reversible)
+    }
+}
+
 /// How long one queued action may take before the executor must treat it
 /// as stuck and drop it. A defensive default; Android may lower it.
 pub const DEFAULT_TIMEOUT_MS: u64 = 10_000;
@@ -73,6 +96,9 @@ pub struct ActionQueue {
     next_id: u64,
     /// One lane per priority, drained Now -> Normal -> Later.
     lanes: [VecDeque<QueuedAction>; 3],
+    /// Actions awaiting user authorization, in arrival order. Never
+    /// drained by take_next; release moves them to their lane.
+    held: Vec<(QueuedAction, Priority)>,
     cancelled: BTreeSet<u64>,
     capacity: usize,
 }
@@ -83,6 +109,7 @@ impl ActionQueue {
             dry_run,
             next_id: 0,
             lanes: [VecDeque::new(), VecDeque::new(), VecDeque::new()],
+            held: Vec::new(),
             cancelled: BTreeSet::new(),
             capacity: DEFAULT_CAPACITY,
         }
@@ -129,6 +156,75 @@ impl ActionQueue {
         Ok(self.push_with_priority(action, priority))
     }
 
+    /// Queue an action at an explicit risk level. A `Sensitive` or
+    /// `HighImpact` action on a live (non-dry-run) queue is held for
+    /// authorization instead of entering its lane; in dry-run every
+    /// action runs without authorization because nothing can touch the
+    /// device. Unchecked variant; prefer [`Self::push_risk_checked`]
+    /// when the capacity ceiling must hold.
+    pub fn push_with_risk(&mut self, action: Action, priority: Priority, risk: Risk) -> u64 {
+        self.next_id += 1;
+        let id = self.next_id;
+        let qa = QueuedAction {
+            id,
+            action,
+            dry_run: self.dry_run,
+            timeout_ms: DEFAULT_TIMEOUT_MS,
+        };
+        if risk.needs_authorization() && !self.dry_run {
+            self.held.push((qa, priority));
+        } else {
+            self.lanes[priority as usize].push_back(qa);
+        }
+        id
+    }
+
+    /// [`Self::push_with_risk`] with the capacity ceiling enforced.
+    pub fn push_risk_checked(
+        &mut self,
+        action: Action,
+        priority: Priority,
+        risk: Risk,
+    ) -> Result<u64, QueueFull> {
+        if self.len() >= self.capacity {
+            return Err(QueueFull);
+        }
+        Ok(self.push_with_risk(action, priority, risk))
+    }
+
+    /// Release one held action for execution. Returns false when the id
+    /// is not held (never queued, already released, or cancelled). The
+    /// action re-enters at the back of its priority lane: authorization
+    /// should be quick, but a reversible action queued behind it does
+    /// not wait for a person.
+    pub fn authorize(&mut self, id: u64) -> bool {
+        if let Some(pos) = self.held.iter().position(|(qa, _)| qa.id == id) {
+            let (qa, priority) = self.held.remove(pos);
+            self.lanes[priority as usize].push_back(qa);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Ids of actions awaiting authorization, in arrival order.
+    pub fn held_ids(&self) -> Vec<u64> {
+        self.held.iter().map(|(qa, _)| qa.id).collect()
+    }
+
+    /// How many actions are awaiting authorization.
+    pub fn held_len(&self) -> usize {
+        self.held.len()
+    }
+
+    /// One-line description of every held action, in arrival order.
+    pub fn held_descriptions(&self) -> Vec<String> {
+        self.held
+            .iter()
+            .map(|(qa, _)| qa.action.describe())
+            .collect()
+    }
+
     /// Pop the next live action, highest priority first, skipping
     /// anything cancelled earlier.
     pub fn take_next(&mut self) -> Option<QueuedAction> {
@@ -144,6 +240,7 @@ impl ActionQueue {
     }
 
     pub fn cancel(&mut self, id: u64) {
+        self.held.retain(|(qa, _)| qa.id != id);
         self.cancelled.insert(id);
     }
 
@@ -152,10 +249,13 @@ impl ActionQueue {
             self.cancelled.extend(lane.iter().map(|q| q.id));
             lane.clear();
         }
+        for (qa, _) in self.held.drain(..) {
+            self.cancelled.insert(qa.id);
+        }
     }
 
     pub fn len(&self) -> usize {
-        self.lanes.iter().map(|l| l.len()).sum()
+        self.lanes.iter().map(|l| l.len()).sum::<usize>() + self.held.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -262,5 +362,138 @@ mod tests {
         assert!(!q.is_empty());
         q.cancel_all();
         assert_eq!(q.len(), 0);
+    }
+    #[test]
+    fn sensitive_action_is_held_until_authorized() {
+        let mut q = ActionQueue::new(false);
+        let id = q.push_with_risk(
+            Action::Type { text: "hi".into() },
+            Priority::Normal,
+            Risk::Sensitive,
+        );
+        assert!(q.take_next().is_none(), "held action must not execute");
+        assert_eq!(q.len(), 1);
+        assert_eq!(q.held_ids(), vec![id]);
+        assert_eq!(q.held_descriptions(), vec!["type \"hi\"".to_string()]);
+        assert!(q.authorize(id));
+        let qa = q.take_next().unwrap();
+        assert_eq!(qa.id, id);
+        assert!(q.take_next().is_none());
+    }
+
+    #[test]
+    fn dry_run_executes_sensitive_actions_without_authorization() {
+        let mut q = ActionQueue::new(true);
+        let id = q.push_with_risk(
+            Action::OpenApp {
+                package: "com.x".into(),
+            },
+            Priority::Normal,
+            Risk::Sensitive,
+        );
+        assert!(q.held_len() == 0);
+        let qa = q.take_next().unwrap();
+        assert_eq!(qa.id, id);
+        assert!(qa.dry_run);
+    }
+
+    #[test]
+    fn high_impact_is_held_like_sensitive() {
+        let mut q = ActionQueue::new(false);
+        let id = q.push_with_risk(
+            Action::Tap { x: 1, y: 1 },
+            Priority::Normal,
+            Risk::HighImpact,
+        );
+        assert_eq!(q.held_ids(), vec![id]);
+        assert!(q.take_next().is_none());
+        assert!(q.authorize(id));
+        assert!(q.take_next().is_some());
+    }
+
+    #[test]
+    fn cancelling_a_held_action_drops_it_without_release() {
+        let mut q = ActionQueue::new(false);
+        let id = q.push_with_risk(
+            Action::Type { text: "pw".into() },
+            Priority::Normal,
+            Risk::Sensitive,
+        );
+        q.cancel(id);
+        assert_eq!(q.held_len(), 0);
+        assert_eq!(q.len(), 0);
+        assert!(!q.authorize(id));
+        assert!(q.take_next().is_none());
+    }
+
+    #[test]
+    fn cancel_all_also_clears_held() {
+        let mut q = ActionQueue::new(false);
+        q.push_with_risk(
+            Action::Type { text: "a".into() },
+            Priority::Normal,
+            Risk::Sensitive,
+        );
+        q.push(Action::Tap { x: 0, y: 0 });
+        q.cancel_all();
+        assert_eq!(q.len(), 0);
+        assert!(q.take_next().is_none());
+    }
+
+    #[test]
+    fn released_action_keeps_its_priority_lane() {
+        let mut q = ActionQueue::new(false);
+        let held = q.push_with_risk(
+            Action::Type { text: "x".into() },
+            Priority::Later,
+            Risk::Sensitive,
+        );
+        let now = q.push_with_priority(Action::Tap { x: 5, y: 5 }, Priority::Now);
+        assert!(q.authorize(held));
+        assert_eq!(q.take_next().unwrap().id, now);
+        assert_eq!(q.take_next().unwrap().id, held);
+    }
+
+    #[test]
+    fn authorize_of_unknown_or_released_id_is_false() {
+        let mut q = ActionQueue::new(false);
+        let id = q.push_with_risk(
+            Action::Tap { x: 0, y: 0 },
+            Priority::Normal,
+            Risk::Sensitive,
+        );
+        assert!(q.authorize(id));
+        assert!(!q.authorize(id));
+        assert!(!q.authorize(9999));
+    }
+
+    #[test]
+    fn risk_checked_push_counts_held_toward_capacity() {
+        let mut q = ActionQueue::new(false);
+        q.set_capacity(1);
+        assert!(q
+            .push_risk_checked(
+                Action::Tap { x: 0, y: 0 },
+                Priority::Normal,
+                Risk::Sensitive
+            )
+            .is_ok());
+        assert!(q
+            .push_risk_checked(
+                Action::Tap { x: 1, y: 1 },
+                Priority::Normal,
+                Risk::Reversible
+            )
+            .is_err());
+        let held = q.held_ids()[0];
+        q.authorize(held);
+        q.take_next().unwrap();
+        assert!(q
+            .push_risk_checked(
+                Action::Tap { x: 2, y: 2 },
+                Priority::Normal,
+                Risk::Reversible
+            )
+            .is_ok());
     }
 }
