@@ -16,6 +16,7 @@
 //!   provider by validating at this layer instead.
 
 pub mod protocol;
+pub mod streaming;
 
 /// What one provider can and cannot do. Model selection consults this;
 /// it can never widen what a proposed action may do.

@@ -343,7 +343,16 @@ impl StreamingParser {
             let body: String = self.buffer[open + OPEN.len_utf8()..open + close_rel]
                 .chars()
                 .collect();
-            out.push(parse_event_body(&body, &self.viewport)?);
+            let action = match parse_event_body(&body, &self.viewport) {
+                Ok(a) => a,
+                Err(e) => {
+                    // a malformed event fails loudly and clears the
+                    // buffer, so the next chunk starts clean
+                    self.buffer.clear();
+                    return Err(e);
+                }
+            };
+            out.push(action);
             self.buffer.drain(..open + close_rel + CLOSE.len_utf8());
         }
     }

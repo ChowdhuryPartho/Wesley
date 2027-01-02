@@ -99,7 +99,10 @@ Android > efficiency > responsiveness > model independence.
 4. [x] Model-agnostic provider seam + Wesley Action Protocol v1
    (wesley-provider crate, commit 86075bf)
 5. [x] Full-repo technical audit, docs/AUDIT-2027-01-02.md (7986219)
-6. [ ] Streaming proposal execution with mid-batch cancellation
+6. [x] Streaming proposal execution with mid-batch cancellation
+   (wesley-provider::streaming: in-order dispatch, immediate cancel,
+   sink rejection stops the stream, meta events close the turn;
+   StreamingParser now clears its buffer on a malformed event)
 7. [ ] Frame-stale rejection: actions carry frame_id, stale-frame
    proposals refused
 8. [ ] Proposal ingest rate limit per provider

@@ -89,3 +89,13 @@ settle idea, re-derived), and an idle-read gate capping reads on a
 still screen. 11 crate tests; workspace 92 tests green, fmt + clippy
 clean. Next: streaming proposal execution with mid-batch cancellation
 (ledger 6), frame-stale rejection (7).
+
+**Session 4 (evening, 5:30pm).** Streaming proposal execution with
+mid-batch cancellation (wesley-provider::streaming): validated events
+dispatch in order as they complete on the wire, cancel() drops the
+partial event and blocks everything after it, a sink rejection halts
+dispatch in order, and done/ask/fail close the turn so trailing model
+prose is a protocol violation. Also fixed StreamingParser to clear its
+buffer on a malformed event (recovery after an error now works; it
+previously leaked the broken event back into the next feed). 8
+executor tests; workspace green, clippy clean.
