@@ -99,3 +99,11 @@ prose is a protocol violation. Also fixed StreamingParser to clear its
 buffer on a malformed event (recovery after an error now works; it
 previously leaked the broken event back into the next feed). 8
 executor tests; workspace green, clippy clean.
+
+**Session 4, continued.** Per-provider proposal ingest rate limit
+(wesley-provider::rate_limit): sliding window, 20 proposals/s default,
+all-or-nothing batch admission (admit_batch/record_batch), per-provider
+isolation, reset on turn change. 5 limiter tests; provider crate at 27
+tests, workspace green, clippy clean. Found and fixed an off-by-one in
+the window boundary while testing: admissions left the window one tick
+late, briefly allowing an extra burst.

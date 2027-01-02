@@ -105,7 +105,9 @@ Android > efficiency > responsiveness > model independence.
    StreamingParser now clears its buffer on a malformed event)
 7. [ ] Frame-stale rejection: actions carry frame_id, stale-frame
    proposals refused
-8. [ ] Proposal ingest rate limit per provider
+8. [x] Proposal ingest rate limit per provider: sliding-window
+   IngestLimiter in wesley-provider (20/s default, all-or-nothing
+   batch admission, per-provider isolation, reset on turn change)
 9. [ ] Held-action expiry: unapproved sensitive actions auto-expire
 10. [ ] Authorization UI: approve/deny per held action
 11. [ ] Privacy policy loadable from TOML (config-as-data)

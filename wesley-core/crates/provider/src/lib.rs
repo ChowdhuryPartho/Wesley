@@ -16,6 +16,7 @@
 //!   provider by validating at this layer instead.
 
 pub mod protocol;
+pub mod rate_limit;
 pub mod streaming;
 
 /// What one provider can and cannot do. Model selection consults this;
