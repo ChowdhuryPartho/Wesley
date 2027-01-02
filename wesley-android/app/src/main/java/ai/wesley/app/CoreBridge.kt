@@ -28,4 +28,39 @@ object CoreBridge {
     fun setDryRun(on: Boolean) {
         dryRun = on
     }
+
+    /**
+     * The real screen gate, supplied by MainActivity once a
+     * `SessionController` exists behind the UniFFI bridge. Until that
+     * lands in the build the hook is null and [screenAllowed] falls
+     * back to the mirror below; the core stays authoritative the
+     * moment the hook is wired.
+     */
+    fun interface ScreenGate {
+        fun allowed(
+            foregroundApp: String,
+            windowLabel: String?,
+            hasPasswordField: Boolean,
+            looksLikeOtp: Boolean,
+        ): Boolean
+    }
+
+    var screenGate: ScreenGate? = null
+
+    /**
+     * Should the current screen be captured and sent anywhere? Routes
+     * through the Rust privacy gate when one is wired; otherwise the
+     * Kotlin mirror answers, always refusing a password field or an
+     * OTP screen outright.
+     */
+    fun screenAllowed(
+        foregroundApp: String,
+        windowLabel: String? = null,
+        hasPasswordField: Boolean = false,
+        looksLikeOtp: Boolean = false,
+    ): Boolean {
+        if (hasPasswordField || looksLikeOtp) return false
+        return screenGate?.allowed(foregroundApp, windowLabel, hasPasswordField, looksLikeOtp)
+            ?: !isProtectedApp(foregroundApp)
+    }
 }

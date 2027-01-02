@@ -12,7 +12,8 @@ import android.view.Display
 
 /**
  * Wesley's eyes. Streams the screen through MediaProjection. Every frame
- * passes [CoreBridge.isProtectedApp] plus the Rust privacy gate before it
+ * passes the screen gate ([CoreBridge.screenAllowed], backed by the
+ * Rust privacy gate) before it
  * may be encoded or sent: if the foreground app is protected, capture is
  * paused at the source, so no frame of it ever exists in memory.
  */
@@ -41,8 +42,7 @@ class ScreenCaptureManager(private val context: Context) {
             image.close()
             val pkg = WesleyAccessibilityService.instance?.currentForegroundPackage
             val allowed = pkg != null
-                && !CoreBridge.isProtectedApp(pkg)
-                && /* core gate */ false.not() // replaced by SessionController.screen_allowed() once the bridge is wired
+                && CoreBridge.screenAllowed(pkg)
             if (allowed) onFrame(width, height)
         }, null)
 

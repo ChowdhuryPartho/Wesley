@@ -39,3 +39,45 @@ workspace 67 tests green, fmt + clippy `-D warnings` clean.
 **Next:** wire ScreenCaptureManager to the real Rust gate (kills the
 commented-out gate call), risk-level authorization on the queue, map
 WAP events onto the queue in SessionController.
+
+## Sat Jan 2, 2027 — session 2
+
+**Research.** FlashCUA head unchanged since the morning clone
+(ab2b1b1). A scan of the wider mobile-agent field this week found
+OpenPhoneUse (MIT, model-agnostic Android phone agent, Dec 27) and
+agent-vscreen (Dec 28: a background virtual display any agent can
+operate while the user keeps their phone; README notes the Skydive
+protocol was learned from open clients). Honest finding: no FlashCUA
+movement; the field is crowding. agent-vscreen's background-display
+angle is the one to keep watching — Wesley currently operates the
+foreground screen, and a second display is the obvious next
+observation surface. Nothing adapted into code this session; the
+safety queue took priority.
+
+**Shipped (three isolated commits):**
+- `0550d9e` — risk-level authorization on the action queue: a Risk
+  ladder (Reversible/Sensitive/HighImpact). Sensitive and high-impact
+  actions are held in a held lane, never drained by take_next, until
+  authorize() releases them into the back of their priority lane.
+  Dry-run is exempt (a preview cannot touch the device); capacity
+  counts held actions; cancel and cancel_all cover them. 8 tests.
+- `ca1cb7f` — the model boundary meets the queue:
+  SessionController.queue_from_protocol ingests WAP batches through
+  the streaming parser, all-or-nothing (one bad event refuses the
+  whole batch, nothing lands), meta events (done/ask/fail) surface to
+  the caller instead of the queue, swipe maps to a vertical scroll,
+  key and long-press now queue natively; authorize_action,
+  held_action_ids and held_action_summaries cross the UniFFI bridge.
+  6 tests. The agent queue gained LongPress and Key actions.
+- This commit — the audit's gap 3 closed: ScreenCaptureManager now
+  asks CoreBridge.screenAllowed, which routes through the real Rust
+  privacy gate once a SessionController is wired behind the bridge,
+  and falls back to the Kotlin mirror until then; password fields and
+  OTP screens are always refused. The commented-out fake gate call is
+  gone.
+
+**Tests:** 81 green across the workspace (agent 19, core 6, privacy
+34, session 14, provider 8), fmt + clippy -D warnings clean.
+
+**Next:** observation engine (dirty regions, settle screenshot), then
+streaming execution with cancellation, then Arena fixtures.

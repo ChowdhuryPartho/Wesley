@@ -80,3 +80,68 @@ twice, clipboard content is structurally unable to leave the device,
 sensitive buffers zero on drop, and every log line is scrubbed through
 the same filter as captured frames. The other 40 are queued in priority
 order; the team works them continuously.
+
+## Day 2 batch (Sat Jan 2)
+
+Scopes from the master engineering directive: model-agnostic computer
+use, priorities safety/security > accuracy > reliability > low-end
+Android > efficiency > responsiveness > model independence.
+
+1. [x] Risk-level authorization on the queue: Risk ladder
+   (Reversible/Sensitive/HighImpact), held lane, authorize release,
+   dry-run exempt, capacity counts held (commit 0550d9e)
+2. [x] WAP batch ingest on SessionController: all-or-nothing parse,
+   meta surfaced, swipe->scroll, key/long-press mappings,
+   authorize bridge (commit ca1cb7f)
+3. [x] ScreenCaptureManager routed through the core-backed screen gate
+   (CoreBridge.screenAllowed hook); the commented-out fake gate call is
+   gone; password/OTP screens always refused (this commit)
+4. [x] Model-agnostic provider seam + Wesley Action Protocol v1
+   (wesley-provider crate, commit 86075bf)
+5. [x] Full-repo technical audit, docs/AUDIT-2027-01-02.md (7986219)
+6. [ ] Streaming proposal execution with mid-batch cancellation
+7. [ ] Frame-stale rejection: actions carry frame_id, stale-frame
+   proposals refused
+8. [ ] Proposal ingest rate limit per provider
+9. [ ] Held-action expiry: unapproved sensitive actions auto-expire
+10. [ ] Authorization UI: approve/deny per held action
+11. [ ] Privacy policy loadable from TOML (config-as-data)
+12. [ ] Screenshot redaction pass before egress
+13. [ ] Per-provider verb allowlist (capability never widens risk)
+14. [ ] Audit log of authorized sensitive actions
+15. [ ] Biometric confirm for high-impact actions
+16. [ ] Observation engine: dirty-region ROI computation
+17. [ ] Settle-observation rule (FlashCUA's 40ms post-action settle)
+18. [ ] Frame-hash change detection with dirty percentage
+19. [ ] Idle reads capped at 2/s
+20. [ ] Accessibility-tree text extraction as the cheap observation
+21. [ ] Multi-frame context buffer for provider prompts
+22. [ ] Icon classifier stub (textless UI coverage)
+23. [ ] Screenshot scale normalization for small models
+24. [ ] Executor: streaming execution with cancellation
+25. [ ] Action timeout escalation: stuck -> fail event to provider
+26. [ ] Crash-free session recovery: snapshot + restore
+27. [ ] Watchdog: service restart on kill
+28. [ ] Queue persistence across process death
+29. [ ] Executor result verification before the next action
+30. [ ] Provider retry with backoff on transient errors
+31. [ ] Graceful degradation when no provider is reachable
+32. [ ] Capture resolution tuned by device tier
+33. [ ] Memory budget: capture + gate under budget on 2GB devices
+34. [ ] API 24 compatibility sweep
+35. [ ] Battery: no wakeups while session idle
+36. [ ] Thermal: pause inference when throttled
+37. [ ] Intern app id strings
+38. [ ] Zero-copy frame handoff into the gate
+39. [ ] Criterion benches for queue hot paths
+40. [ ] Delta-only frame upload under a dirty threshold
+41. [ ] Overlay preview latency under 100ms
+42. [ ] First-frame latency budget after start()
+43. [ ] Barge-in latency budget (interrupt under 50ms)
+44. [ ] Local inference adapter (Ollama/llama.cpp)
+45. [ ] Provider capability negotiation in the registry
+46. [ ] WAP-aware prompt template per provider
+47. [ ] Model-independent token accounting
+48. [ ] Offline mode: queue requests, run when online
+49. [ ] Mobile Arena fixtures: 10 task scenarios with golden actions
+50. [ ] CI: protocol fuzz test, random streams never panic
