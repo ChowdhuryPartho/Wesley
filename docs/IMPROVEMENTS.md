@@ -110,7 +110,9 @@ Android > efficiency > responsiveness > model independence.
 13. [ ] Per-provider verb allowlist (capability never widens risk)
 14. [ ] Audit log of authorized sensitive actions
 15. [ ] Biometric confirm for high-impact actions
-16. [ ] Observation engine: dirty-region ROI computation
+16. [x] Observation engine: delta ratio on a sampled grid, dirty-region
+   ROI tiles, settle detector after actions, idle-read gate
+   (wesley-observation crate)
 17. [ ] Settle-observation rule (FlashCUA's 40ms post-action settle)
 18. [ ] Frame-hash change detection with dirty percentage
 19. [ ] Idle reads capped at 2/s

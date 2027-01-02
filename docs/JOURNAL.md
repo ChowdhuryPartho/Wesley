@@ -81,3 +81,11 @@ safety queue took priority.
 
 **Next:** observation engine (dirty regions, settle screenshot), then
 streaming execution with cancellation, then Arena fixtures.
+
+**Session 3 (afternoon).** Shipped the observation engine
+(wesley-observation crate): sampled-grid delta ratio, dirty-region ROI
+tiles, a settle detector for post-action stillness (FlashCUA's ~40 ms
+settle idea, re-derived), and an idle-read gate capping reads on a
+still screen. 11 crate tests; workspace 92 tests green, fmt + clippy
+clean. Next: streaming proposal execution with mid-batch cancellation
+(ledger 6), frame-stale rejection (7).
